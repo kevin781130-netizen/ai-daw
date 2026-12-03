@@ -1,0 +1,13 @@
+# Arrangement integration UAT — fifth knife
+Scope: cumulative four knives at fa2215e9cadb78e7c42cf7504f53d6a5d621eb6b. No new features, no merge to main.
+## Static audit fixes
+- Managed /arrange cancellation now waits for an already-dispatched blocking tool to complete before releasing the native agent running flag. This does not force-kill a plugin or external client. Ordinary chat cancellation retains upstream behavior.
+- Managed invalid JSON is rejected rather than silently replaced with an empty object. Master/effect preset calls are excluded from arrangement mode.
+- A/B comparison recomputes candidate project/global/track hashes together, refuses incomplete/nonfinite metrics and flags any candidate full-scale samples. Caller-supplied baseline remains unsigned; no write isolation or auto rollback.
+- External music.build rule report with skipped voices is not verified, never pass.
+## Evidence
+Python 3.13.5: the two catalog adapter files were reconstructed exactly and verified with git hash-object (5ded15d94c69554ca7c9521fe81bb81b25242807, 0af57523954c8993e5fd58a4b73e7d7667c9c7ed). unittest printed Ran 3 tests / OK; the surrounding execution wrapper timed out after the test summary. These are argument/validation tests, not actual Kontakt. No Rust compiler or full checkout in remote sandbox. GitHub DNS unavailable there. CI had zero runs at the base.
+## Required Windows gate
+In a clean checkout of this branch, run tools/arrangement_uat/verify.ps1 in PowerShell. It only checks/builds/tests using existing tools/dependencies; no auto install or provider login. pnpm install --frozen-lockfile is a separate operator prerequisite if dependencies absent. A nonzero exit blocks release. Report real output, including skipped tests and compiler failures. This is an offline/mock gate, not UAT.
+After static gate PASS: native Windows desktop launch; create disposable project; verify ordinary chat unchanged, /arrange plan rejection before writes, 8-bar multitrack MIDI, protected melody, exact readback, cancellation and undo. Separately test each of the four providers with actual tool calls (not /models alone), music.build Java 25 scratch instance, real Kontakt patch/CC1/CC11/keyswitch and audible render, A/B with same scope, MIDI/WAV/stems export to Cubase, Vera MCP discovery. Mac Intel Monterey/M5 follow separately. No live provider cost or plugin download in the script.
+Release remains BLOCKED until all required tests run and P0/P1 resolved. Known missing functionality: independent multi-agent executor, automatic NKI/NKM loading, transactional rollback and complete expressive notation coverage. Do not infer support from docs or source.

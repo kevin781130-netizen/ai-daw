@@ -63,6 +63,11 @@ impl Gate {
         if self.calls>=MAX_TOOL_CALLS {self.limit=true;return Err("arrangement tool budget exhausted".into());}
         self.calls+=1;
         if !Self::allowed(name) {return Err("tool unavailable in managed arrangement; use native direct tools only".into());}
+        if !args.is_object() {return Err("managed tool arguments must be a JSON object".into());}
+        if name=="load_factory_preset" && (args.get("master").and_then(Value::as_bool)==Some(true)
+            || args.get("effect_index").is_some_and(|v|!v.is_null()) || args.get("track").and_then(Value::as_u64).is_none()) {
+            return Err("managed preset loading is limited to a track instrument".into());
+        }
         if name=="validate_arrangement_plan" {
             if self.edits>0 || self.reviews>0 {return Err("plan locked after first edit/review; start a new /arrange turn to replan".into());}
             self.plan=None;
@@ -128,6 +133,13 @@ mod tests {
         g.before("review_arrangement_project",&a).unwrap();
         let report=json!({"native_status":if pass {"pass"} else {"findings"},"errors":if pass {vec![]} else {vec!["wrong note"]},"notes_checked":1,"external_status":"not_requested"});
         g.after("review_arrangement_project",&a,true,&report.to_string());
+    }
+    #[test] fn rejects_malformed_args_and_master_preset(){
+        let mut g=validated();
+        assert!(g.before("add_notes",&Value::Null).is_err());
+        assert!(g.before("load_factory_preset",&json!({"master":true,"effect_index":0})).is_err());
+        assert!(g.before("load_factory_preset",&json!({"track":1,"effect_index":0})).is_err());
+        assert!(g.before("load_factory_preset",&json!({"track":1,"index":0})).is_ok());
     }
     #[test] fn ordinary_chat_not_gated(){
         let mut g=Gate::from_user("what is /arrange?");

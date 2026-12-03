@@ -700,7 +700,12 @@ async fn run_turn(
             if token.is_cancelled() {
                 break;
             }
-            let args = parse_call_args(&call);
+            let args = if gate.enabled() {
+                // Preserve invalid JSON as a non-object so the managed gate rejects it.
+                serde_json::from_str(&call.arguments).unwrap_or(serde_json::Value::Null)
+            } else {
+                parse_call_args(&call)
+            };
             let _ = app.emit(
                 EVENT_AGENT,
                 AgentEvent::ToolCall {
@@ -716,9 +721,15 @@ async fn run_turn(
                 Err(reason) => (false, reason),
                 Ok(()) => {
                     let guarded = gate.enabled();
-                    let (ok, output) = tokio::select! {
-                        _ = token.cancelled() => break,
-                        out = dispatch_tool(&app, &actor, &call, args.clone(), guarded) => out,
+                    let (ok, output) = if guarded {
+                        // A blocking write cannot be cancelled by dropping its JoinHandle.
+                        // Keep running=true until the in-flight managed tool actually finishes.
+                        dispatch_tool(&app, &actor, &call, args.clone(), true).await
+                    } else {
+                        tokio::select! {
+                            _ = token.cancelled() => break,
+                            out = dispatch_tool(&app, &actor, &call, args.clone(), false) => out,
+                        }
                     };
                     gate.after(&call.name, &args, ok, &output);
                     (ok, output)

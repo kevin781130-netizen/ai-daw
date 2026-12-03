@@ -135,6 +135,13 @@ impl Evidence{
         }
     }
 }
+fn valid_metrics(m:&Metrics)->bool {
+    m.frames>0 && m.channels>0 &&
+    [m.sample_peak_dbfs,m.true_peak_dbtp,m.integrated_lufs,m.rms_dbfs].iter()
+        .all(|x|x.is_some_and(|n|n.is_finite())) &&
+    m.rms_dbfs.is_some_and(|n|n >= -90.0) &&
+    m.frames.checked_mul(m.channels).is_some_and(|n|m.samples_at_or_above_full_scale<=n)
+}
 fn valid_digest(s:&str)->bool{s.len()==64&&s.bytes().all(|b|b.is_ascii_hexdigit())}
 fn valid_evidence(e:&Evidence)->bool{
     e.schema_version==1&&valid_digest(&e.project_sha256)&&valid_digest(&e.global_sha256)&&valid_digest(&e.scope.review_sha256)&&
@@ -145,7 +152,8 @@ pub(crate) fn compare(project:&Project,args:CompareArgs)->Result<Comparison,Stri
     let a=args.baseline;let b=args.candidate;
     if !valid_evidence(&a)||!valid_evidence(&b)||a.scope!=b.scope{return Err("invalid or mismatched A/B scope, plan, selection or sample rate".into());}
     let allowed:BTreeSet<_>=args.allowed_tracks.into_iter().collect();
-    let current=digest(project)?==b.project_sha256;
+    let (current_hash,current_global,current_tracks)=fingerprints(project)?;
+    let current=current_hash==b.project_sha256 && current_global==b.global_sha256 && current_tracks==b.track_sha256;
     let keys:BTreeSet<_>=a.track_sha256.keys().chain(b.track_sha256.keys()).copied().collect();
     let changed:Vec<_>=keys.into_iter().filter(|k|a.track_sha256.get(k)!=b.track_sha256.get(k)).collect();
     let unexpected:Vec<_>=changed.iter().copied().filter(|k|!allowed.contains(k)).collect();
@@ -161,12 +169,12 @@ pub(crate) fn compare(project:&Project,args:CompareArgs)->Result<Comparison,Stri
         match (&a.metrics,&b.metrics){
             (Some(x),Some(y)) if a.audio_status=="measured"&&b.audio_status=="measured"&&
                 a.audio_warnings.is_empty()&&b.audio_warnings.is_empty()&&x.frames==y.frames&&x.channels==y.channels&&
-                x.frames>0&&x.channels>0=>{
+                valid_metrics(x)&&valid_metrics(y)=>{
                 let delta=|p:Option<f64>,q:Option<f64>|p.zip(q).and_then(|(p,q)|finite(q-p));
                 deltas=Some(serde_json::json!({"integrated_lufs":delta(x.integrated_lufs,y.integrated_lufs),
                     "true_peak_dbtp":delta(x.true_peak_dbtp,y.true_peak_dbtp),"rms_dbfs":delta(x.rms_dbfs,y.rms_dbfs),
                     "baseline_full_scale_samples":x.samples_at_or_above_full_scale,"candidate_full_scale_samples":y.samples_at_or_above_full_scale}));
-                if y.true_peak_dbtp.map_or(true,|v|!v.is_finite()||v>0.0)||y.samples_at_or_above_full_scale>x.samples_at_or_above_full_scale{
+                if y.true_peak_dbtp.map_or(true,|v|!v.is_finite()||v>0.0)||y.samples_at_or_above_full_scale>0{
                     findings.push("candidate full-scale/true-peak risk; inspect gain and render".into());
                 }
             }
@@ -201,5 +209,15 @@ mod tests{
     #[test]fn changed_protected_track_flagged(){let(mut p,a)=fixture();p.tracks[0].name="other".into();let mut b=a.clone();(b.project_sha256,b.global_sha256,b.track_sha256)=fingerprints(&p).unwrap();let r=compare(&p,args(a,b)).unwrap();assert_eq!(r.status,"scope_violation");assert_eq!(r.unexpected_tracks,vec![1]);}
     #[test]fn stale_and_scope_mismatch(){let(mut p,a)=fixture();p.name="changed".into();assert_eq!(compare(&p,args(a.clone(),a.clone())).unwrap().status,"stale_candidate");let mut b=a.clone();b.scope.sample_rate=48000;assert!(compare(&p,args(a,b)).is_err());}
     #[test]fn missing_audio_never_ready(){let(p,mut a)=fixture();a.scope.audio=true;assert_eq!(compare(&p,args(a.clone(),a)).unwrap().status,"findings");}
+    #[test]fn candidate_hash_components_must_match(){
+        let(p,a)=fixture();let mut b=a.clone();b.track_sha256.insert(1,"b".repeat(64));
+        assert_eq!(compare(&p,args(a,b)).unwrap().status,"stale_candidate");
+    }
+    #[test]fn invalid_audio_metrics_never_ready(){
+        let(p,mut a)=fixture();a.scope.audio=true;a.audio_status="measured".into();
+        a.metrics=Some(Metrics{frames:100,channels:2,sample_peak_dbfs:Some(-2.0),true_peak_dbtp:Some(-1.0),
+            integrated_lufs:None,rms_dbfs:Some(-20.0),samples_at_or_above_full_scale:0});
+        assert_eq!(compare(&p,args(a.clone(),a)).unwrap().status,"findings");
+    }
     #[test]fn native_failure_never_ready(){let(p,a)=fixture();let mut b=a.clone();b.native_status="findings".into();assert_eq!(compare(&p,args(a,b)).unwrap().status,"findings");}
 }

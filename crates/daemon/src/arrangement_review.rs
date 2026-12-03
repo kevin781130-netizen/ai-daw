@@ -299,7 +299,8 @@ fn tool_text(v:&Value)->Result<String,String>{
 // Unknown or malformed text is never interpreted as a pass.
 fn report_kind(s:&str)->Option<bool>{
     let line=s.lines().next()?.trim();
-    if line.starts_with("✓ No violations found") && line.ends_with('.') {return Some(false);}
+    if line.contains("(skipped ") {return None;}
+    if line=="✓ No violations found." {return Some(false);}
     if line.starts_with("✓ All notes in '") && line.contains(" range ") && line.ends_with('.') {return Some(false);}
     let (a,b)=line.split_once(" violation(s)")?;
     let count=a.parse::<u64>().ok()?;
@@ -379,6 +380,7 @@ mod tests{
     }
     #[test] fn rule_reports_fail_closed(){
         assert_eq!(report_kind("✓ No violations found."),Some(false));
+        assert_eq!(report_kind("✓ No violations found (skipped 1 percussion voice(s): [x])."),None);
         assert_eq!(report_kind("1 violation(s): 0 error(s), 1 warning(s), 0 suggestion(s)"),Some(true));
         assert_eq!(report_kind("1 violation(s): 0 error(s), 0 warning(s), 0 suggestion(s)"),None);
         assert_eq!(report_kind("OK"),None);

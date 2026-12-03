@@ -8,18 +8,18 @@ use schemars::JsonSchema;
 use std::{collections::HashSet, sync::Mutex, time::Duration};
 use reqwest::header::{HeaderValue, ACCEPT, CONTENT_TYPE};
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ReviewArgs {
     plan: ArrangementPlan,
     bindings: Vec<Binding>,
     #[serde(default)]
-    external: bool,
+    pub(crate) external: bool,
     /// Explicit user permission to clear the configured dedicated scratch service.
     #[serde(default)]
-    confirm_scratch: bool,
+    pub(crate) confirm_scratch: bool,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Binding {
     plan_track: String,

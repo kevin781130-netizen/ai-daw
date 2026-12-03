@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use schemars::JsonSchema;
 use std::collections::HashSet;
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ArrangementPlan {
     pub version: u8,
@@ -17,7 +17,7 @@ pub(crate) struct ArrangementPlan {
     pub sections: Vec<Section>,
     pub tracks: Vec<TrackPlan>,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Section {
     pub(crate) id: String,
@@ -28,7 +28,7 @@ pub(crate) struct Section {
     /// One non-empty chord description per bar; multiple chords may share a string.
     pub(crate) chords: Vec<String>,
 }
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TrackPlan {
     pub(crate) id: String,

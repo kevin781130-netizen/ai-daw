@@ -32,7 +32,8 @@ impl Gate {
             "get_track_note_stats" | "analyze_harmony" | "analyze_track_overlap" |
             "get_midi_events" | "get_midi_capabilities" | "list_articulation_maps" |
             "what_changed" | "analyze_project" | "preview_track_mix" |
-            "plan_string_performance" | "review_string_performance")
+            "plan_string_performance" | "review_string_performance" |
+            "capture_arrangement_quality" | "compare_arrangement_quality")
     }
     fn is_edit(name: &str) -> bool {
         matches!(name,

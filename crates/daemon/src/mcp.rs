@@ -19,6 +19,9 @@ use arrangement_review::ReviewArgs;
 #[path = "arrangement_performance.rs"]
 mod arrangement_performance;
 use arrangement_performance::{PerformanceArgs, PerformanceReviewArgs};
+#[path = "arrangement_quality.rs"]
+mod arrangement_quality;
+use arrangement_quality::{CaptureArgs, CompareArgs};
 
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
@@ -858,6 +861,10 @@ pub(crate) const SKILL_DOCS: &[(&str, &str)] = &[
     (
         "arrangement-performance",
         include_str!("../../../skills/aidaw/references/arrangement-performance.md"),
+    ),
+    (
+        "arrangement-quality",
+        include_str!("../../../skills/aidaw/references/arrangement-quality.md"),
     ),
     (
         "project",
@@ -6275,6 +6282,37 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
         json_s(&arrangement_performance::review(&snapshot(app), args))
     }
 
+    pub(crate) fn capture_arrangement_quality(app: &AppHandle, args: CaptureArgs) -> Result<String, String> {
+        if args.audio {
+            let mut inputs = commands::render_inputs(&app.state::<Arc<AppState>>());
+            let mut evidence = arrangement_quality::capture(&inputs.project, &args)?;
+            let transport = inputs.project.transport.clone();
+            let duration = TempoMap::from_transport(&transport).beats_to_seconds(inputs.project.length_beats());
+            if !duration.is_finite() || duration <= 0.0 || duration > 600.0 {
+                return Err("quality capture requires project length <= 600 seconds; native renderer renders the whole project".into());
+            }
+            if !inputs.project.audio_paths().iter().all(|path| inputs.samples.contains_key(path)) {
+                evidence.audio_issue("one or more audio assets unavailable");
+                return json_s(&evidence);
+            }
+            if let Some(tracks) = &args.tracks {
+                mute_other_tracks(&mut inputs.project, tracks)?;
+            }
+            let warnings = Arc::clone(&inputs.warnings);
+            let buffer = commands::render_offline(inputs, args.sample_rate, 0.0);
+            let cut = slice_render_by_beats(&buffer, &transport, args.sample_rate, args.start_beat, args.end_beat, 0.0);
+            let notes = warnings.lock().unwrap().clone();
+            evidence.measure(cut.data(), cut.channels(), cut.frames(), notes);
+            json_s(&evidence)
+        } else {
+            json_s(&arrangement_quality::capture(&snapshot(app), &args)?)
+        }
+    }
+
+    pub(crate) fn compare_arrangement_quality(app: &AppHandle, args: CompareArgs) -> Result<String, String> {
+        json_s(&arrangement_quality::compare(&snapshot(app), args)?)
+    }
+
     pub(crate) fn review_arrangement_project(app: &AppHandle, args: ReviewArgs) -> Result<String, String> {
         let project = snapshot(app);
         json_s(&arrangement_review::review(&project, args))
@@ -8121,6 +8159,8 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
             // ---- 编曲分析（只读） ----
             tool_def!("plan_string_performance", "只读：为单声部弦乐片段生成稳定ID的力度、时值、奏法和已确认CC曲线建议，不写工程。", PerformanceArgs),
             tool_def!("review_string_performance", "只读：核对实际工程中的演奏计划、奏法及CC，不验证音频听感。", PerformanceReviewArgs),
+            tool_def!("capture_arrangement_quality", "只读：固定工程快照、MIDI检查与可选同快照音频分析；不修改工程。", CaptureArgs),
+            tool_def!("compare_arrangement_quality", "只读：对照两份质量证据、当前工程摘要与允许改动范围；不自动回滚。", CompareArgs),
             tool_def!("review_arrangement_project", "只读DAW：按计划与实际轨道ID复查MIDI。可选本地music.build独立暂存检查（必须明确确认暂存服务可清空）；不改DAW。", ReviewArgs),
             tool_def!("validate_arrangement_plan", "只读：验证自主MIDI编曲计划的结构、段落连续性、和弦小节数、轨道范围与标识；不写工程，不等同于音乐性验收。", ArrangementPlan),
             tool_def!("get_track_note_stats", "只读：轨道的音域（最低/最高/平均音高）、每小节密度、平均力度、同音重叠数、小二度/小九度冲突数、片段外音符数。", TrackStatsArgs),
@@ -8332,6 +8372,8 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
             "analyze_harmony" => analyze_harmony(app, parse_args(args)?),
             "validate_arrangement_plan" => validate_arrangement_plan(parse_args(args)?),
             "review_arrangement_project" => review_arrangement_project(app, parse_args(args)?),
+            "capture_arrangement_quality" => capture_arrangement_quality(app, parse_args(args)?),
+            "compare_arrangement_quality" => compare_arrangement_quality(app, parse_args(args)?),
             "plan_string_performance" => plan_string_performance(app, parse_args(args)?),
             "review_string_performance" => review_string_performance(app, parse_args(args)?),
             "set_project_harmony" => set_project_harmony(app, actor, parse_args(args)?),
@@ -9426,6 +9468,18 @@ impl DawMcpServer {
     #[tool(description = "只读：核对实际工程演奏计划，不验证音频听感。")]
     fn review_string_performance(&self, Parameters(args): Parameters<PerformanceReviewArgs>) -> Result<String, ErrorData> {
         tools::review_string_performance(&self.app, args).map_err(fail)
+    }
+
+    #[tool(description = "只读：捕获固定工程快照、MIDI及可选音频质量证据。")]
+    async fn capture_arrangement_quality(&self, Parameters(args): Parameters<CaptureArgs>) -> Result<String, ErrorData> {
+        let app = self.app.clone();
+        crate::tauri_api::async_runtime::spawn_blocking(move || tools::capture_arrangement_quality(&app, args))
+            .await.map_err(|e| fail(e.to_string()))?.map_err(fail)
+    }
+
+    #[tool(description = "只读：对照A/B质量证据、当前工程及许可改动范围。")]
+    fn compare_arrangement_quality(&self, Parameters(args): Parameters<CompareArgs>) -> Result<String, ErrorData> {
+        tools::compare_arrangement_quality(&self.app, args).map_err(fail)
     }
 
     #[tool(description = "只读DAW：复查实际MIDI与编曲计划；可选独立music.build暂存检查，需明确确认。")]

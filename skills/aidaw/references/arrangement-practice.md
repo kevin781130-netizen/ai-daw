@@ -18,3 +18,6 @@
 - 先固定动机轮廓与节奏身份，通过 sequence、augmentation、fragment、counterpoint 等变体发展；不要每段重新发明主题。
 - Critic 要给具体轨道、小节、音高/时值证据。区分硬错误、风格建议、未验证的听感；保留有意的非和弦音、悬挂与休止。
 - 原生 analyze_harmony/overlap 仅用于相应分析；music.build 外部 written range 不等于采样音源真实可演奏范围。禁止把电平统计当听感。
+
+## 演奏落地
+按需读 `aidaw_help("arrangement-performance")`；使用原生只读演奏预览与回读工具。弦乐每声部独立规划，奏法和 CC 先确认后写，避免修改现有用户自动化。

@@ -16,6 +16,9 @@ use arrangement_intelligence::ArrangementPlan;
 #[path = "arrangement_review.rs"]
 mod arrangement_review;
 use arrangement_review::ReviewArgs;
+#[path = "arrangement_performance.rs"]
+mod arrangement_performance;
+use arrangement_performance::{PerformanceArgs, PerformanceReviewArgs};
 
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
@@ -851,6 +854,10 @@ pub(crate) const SKILL_DOCS: &[(&str, &str)] = &[
     (
         "arrangement-practice",
         include_str!("../../../skills/aidaw/references/arrangement-practice.md"),
+    ),
+    (
+        "arrangement-performance",
+        include_str!("../../../skills/aidaw/references/arrangement-performance.md"),
     ),
     (
         "project",
@@ -6260,6 +6267,14 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
 
     // ---- 技能文档 ----
 
+    pub(crate) fn plan_string_performance(app: &AppHandle, args: PerformanceArgs) -> Result<String, String> {
+        json_s(&arrangement_performance::plan(&snapshot(app), args)?)
+    }
+
+    pub(crate) fn review_string_performance(app: &AppHandle, args: PerformanceReviewArgs) -> Result<String, String> {
+        json_s(&arrangement_performance::review(&snapshot(app), args))
+    }
+
     pub(crate) fn review_arrangement_project(app: &AppHandle, args: ReviewArgs) -> Result<String, String> {
         let project = snapshot(app);
         json_s(&arrangement_review::review(&project, args))
@@ -8104,6 +8119,8 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
             tool_def!("duplicate_clip", "复制片段：缺省贴在原片段之后，可换轨道。返回新片段摘要。", DuplicateClipArgs),
             tool_def!("merge_clips", "把同一轨道上的多个 **MIDI** 片段合并成一个（保留第一个的 id，跨度取并集）。音频片段不支持合并。", MergeClipsArgs),
             // ---- 编曲分析（只读） ----
+            tool_def!("plan_string_performance", "只读：为单声部弦乐片段生成稳定ID的力度、时值、奏法和已确认CC曲线建议，不写工程。", PerformanceArgs),
+            tool_def!("review_string_performance", "只读：核对实际工程中的演奏计划、奏法及CC，不验证音频听感。", PerformanceReviewArgs),
             tool_def!("review_arrangement_project", "只读DAW：按计划与实际轨道ID复查MIDI。可选本地music.build独立暂存检查（必须明确确认暂存服务可清空）；不改DAW。", ReviewArgs),
             tool_def!("validate_arrangement_plan", "只读：验证自主MIDI编曲计划的结构、段落连续性、和弦小节数、轨道范围与标识；不写工程，不等同于音乐性验收。", ArrangementPlan),
             tool_def!("get_track_note_stats", "只读：轨道的音域（最低/最高/平均音高）、每小节密度、平均力度、同音重叠数、小二度/小九度冲突数、片段外音符数。", TrackStatsArgs),
@@ -8315,6 +8332,8 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
             "analyze_harmony" => analyze_harmony(app, parse_args(args)?),
             "validate_arrangement_plan" => validate_arrangement_plan(parse_args(args)?),
             "review_arrangement_project" => review_arrangement_project(app, parse_args(args)?),
+            "plan_string_performance" => plan_string_performance(app, parse_args(args)?),
+            "review_string_performance" => review_string_performance(app, parse_args(args)?),
             "set_project_harmony" => set_project_harmony(app, actor, parse_args(args)?),
             "set_project_sections" => set_project_sections(app, actor, parse_args(args)?),
             "import_cue_sheet" => import_cue_sheet(app, actor, parse_args(args)?),
@@ -9397,6 +9416,16 @@ impl DawMcpServer {
         Parameters(args): Parameters<SetAutomationArgs>,
     ) -> Result<String, ErrorData> {
         tools::set_automation(&self.app, &self.actor(), args).map_err(fail)
+    }
+
+    #[tool(description = "只读：为单声部弦乐片段生成演奏建议，不写工程。")]
+    fn plan_string_performance(&self, Parameters(args): Parameters<PerformanceArgs>) -> Result<String, ErrorData> {
+        tools::plan_string_performance(&self.app, args).map_err(fail)
+    }
+
+    #[tool(description = "只读：核对实际工程演奏计划，不验证音频听感。")]
+    fn review_string_performance(&self, Parameters(args): Parameters<PerformanceReviewArgs>) -> Result<String, ErrorData> {
+        tools::review_string_performance(&self.app, args).map_err(fail)
     }
 
     #[tool(description = "只读DAW：复查实际MIDI与编曲计划；可选独立music.build暂存检查，需明确确认。")]

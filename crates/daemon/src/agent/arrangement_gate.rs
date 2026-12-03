@@ -31,7 +31,8 @@ impl Gate {
             "describe_plugin" | "list_factory_presets" | "list_synth_presets" |
             "get_track_note_stats" | "analyze_harmony" | "analyze_track_overlap" |
             "get_midi_events" | "get_midi_capabilities" | "list_articulation_maps" |
-            "what_changed" | "analyze_project" | "preview_track_mix")
+            "what_changed" | "analyze_project" | "preview_track_mix" |
+            "plan_string_performance" | "review_string_performance")
     }
     fn is_edit(name: &str) -> bool {
         matches!(name,
@@ -42,7 +43,7 @@ impl Gate {
             "set_note_velocity" | "transpose_notes" | "quantize_notes" |
             "strum_notes" | "apply_swing" | "humanize_notes" | "fit_notes_to_range" |
             "set_project_harmony" | "set_project_sections" | "add_midi_events" |
-            "set_articulations" | "set_automation")
+            "set_articulations" | "set_automation" | "import_articulation_map")
     }
     pub(super) fn allowed(name: &str) -> bool {
         Self::is_read(name) || Self::is_edit(name) ||

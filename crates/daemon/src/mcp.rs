@@ -13,6 +13,9 @@
 #[path = "arrangement_intelligence.rs"]
 mod arrangement_intelligence;
 use arrangement_intelligence::ArrangementPlan;
+#[path = "arrangement_review.rs"]
+mod arrangement_review;
+use arrangement_review::ReviewArgs;
 
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
@@ -6253,6 +6256,11 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
 
     // ---- 技能文档 ----
 
+    pub(crate) fn review_arrangement_project(app: &AppHandle, args: ReviewArgs) -> Result<String, String> {
+        let project = snapshot(app);
+        json_s(&arrangement_review::review(&project, args))
+    }
+
     pub(crate) fn validate_arrangement_plan(args: ArrangementPlan) -> Result<String, String> {
         json_s(&arrangement_intelligence::validate(&args))
     }
@@ -8092,6 +8100,7 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
             tool_def!("duplicate_clip", "复制片段：缺省贴在原片段之后，可换轨道。返回新片段摘要。", DuplicateClipArgs),
             tool_def!("merge_clips", "把同一轨道上的多个 **MIDI** 片段合并成一个（保留第一个的 id，跨度取并集）。音频片段不支持合并。", MergeClipsArgs),
             // ---- 编曲分析（只读） ----
+            tool_def!("review_arrangement_project", "只读DAW：按计划与实际轨道ID复查MIDI。可选本地music.build独立暂存检查（必须明确确认暂存服务可清空）；不改DAW。", ReviewArgs),
             tool_def!("validate_arrangement_plan", "只读：验证自主MIDI编曲计划的结构、段落连续性、和弦小节数、轨道范围与标识；不写工程，不等同于音乐性验收。", ArrangementPlan),
             tool_def!("get_track_note_stats", "只读：轨道的音域（最低/最高/平均音高）、每小节密度、平均力度、同音重叠数、小二度/小九度冲突数、片段外音符数。", TrackStatsArgs),
             tool_def!("analyze_track_overlap", "只读：多条轨道之间的同时发声时长、同音重叠、小二度/小九度冲突、音区差与分工冲突建议。", OverlapArgs),
@@ -8290,6 +8299,7 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
             "analyze_track_overlap" => analyze_track_overlap(app, parse_args(args)?),
             "analyze_harmony" => analyze_harmony(app, parse_args(args)?),
             "validate_arrangement_plan" => validate_arrangement_plan(parse_args(args)?),
+            "review_arrangement_project" => review_arrangement_project(app, parse_args(args)?),
             "set_project_harmony" => set_project_harmony(app, actor, parse_args(args)?),
             "set_project_sections" => set_project_sections(app, actor, parse_args(args)?),
             "import_cue_sheet" => import_cue_sheet(app, actor, parse_args(args)?),
@@ -9372,6 +9382,18 @@ impl DawMcpServer {
         Parameters(args): Parameters<SetAutomationArgs>,
     ) -> Result<String, ErrorData> {
         tools::set_automation(&self.app, &self.actor(), args).map_err(fail)
+    }
+
+    #[tool(description = "只读DAW：复查实际MIDI与编曲计划；可选独立music.build暂存检查，需明确确认。")]
+    async fn review_arrangement_project(
+        &self,
+        Parameters(args): Parameters<ReviewArgs>,
+    ) -> Result<String, ErrorData> {
+        let app = self.app.clone();
+        crate::tauri_api::async_runtime::spawn_blocking(move || tools::review_arrangement_project(&app, args))
+            .await
+            .map_err(|e| fail(e.to_string()))?
+            .map_err(fail)
     }
 
     #[tool(description = "只读：验证自主MIDI编曲计划的结构；不写工程，不验证最终音乐性。")]

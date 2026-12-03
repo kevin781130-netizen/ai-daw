@@ -26,3 +26,10 @@ set_tempo/set_time_signature（仅用户允许时）→ set_project_harmony/set_
 修复真实错误后重新检查；无权限或工具失败时明确报告，不声称通过。
 音频分析可用 analyze_project；客观电平不是主观音乐性。纯文字模型不得声称已经听过 WAV。
 未跑盲听、未接真实音源或未完成渲染时标为未验证。保留原生撤销机制；不要无限循环。
+
+## 实际 MIDI 回读复查（第一刀）
+- 完成写入后调用 `review_arrangement_project`，传原版 `plan` 与 `bindings: [{plan_track:"piano",track:实际DAW轨道ID,instrument:"Piano"}]`。每个计划轨道唯一绑定，默认 `external:false`。
+- native_status 只表示冻结快照与计划的固定拍号/速度、音域、时间边界、活跃段落、轨道绑定；不是完整和声/音乐性 PASS。仍须调用原生 analyze_harmony、analyze_track_overlap、get_track_note_stats（以及必要时 audio analysis）。修正具体片段后重新复查；最多三轮自动修正，之后报告剩余问题，不自动删除用户数据。
+- 可选 music.build：独立单用户暂存实例，固定上游 commit 见 source-lock。管理员自行配置 `AIDAW_MUSIC_BUILD_SCRATCH_PORT` 并启动服务；只接 127.0.0.1，默认关闭，不自动安装。明确告知用户会清空此**独立暂存**乐谱，获得当前确认后才传 `external:true,confirm_scratch:true`。禁止指向含作品的实例。跨进程不能保证独占，禁止其它客户端同时使用。
+- 外部检查从实际 MIDI 记谱音符转换，使用固定 1/16 网格及受支持时值，重叠音拆独立 voice；拒绝不精确转换、变拍、未映射或鼓轨（此版本整个外部检查标为 not_verified）。不验证 CC/音高表达、实际音符偏移或渲染音色。规则报告为文本，严格识别；findings 含建议/警告，不等于硬错误。not_verified 不可当 PASS。
+- 乐理工具：score.set_metadata / voice.create / rules.check / rules.check_range；score.clear 仅用于已确认暂存服务，开始及结束清理。连接失败/超时/清理失败时报告未验证，必要时重启专用实例。不要把这些检查描述为完整对位或音乐性保证。

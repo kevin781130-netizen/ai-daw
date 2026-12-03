@@ -20,30 +20,30 @@ pub(crate) struct ArrangementPlan {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Section {
-    id: String,
-    start_bar: u32,
-    bars: u32,
-    energy: u8,
-    development: String,
+    pub(crate) id: String,
+    pub(crate) start_bar: u32,
+    pub(crate) bars: u32,
+    pub(crate) energy: u8,
+    pub(crate) development: String,
     /// One non-empty chord description per bar; multiple chords may share a string.
-    chords: Vec<String>,
+    pub(crate) chords: Vec<String>,
 }
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct TrackPlan {
-    id: String,
-    instrument: String,
-    role: String,
-    low: u8,
-    high: u8,
+    pub(crate) id: String,
+    pub(crate) instrument: String,
+    pub(crate) role: String,
+    pub(crate) low: u8,
+    pub(crate) high: u8,
     /// Section IDs in which this track plays.
-    active_sections: Vec<String>,
+    pub(crate) active_sections: Vec<String>,
 }
 #[derive(Debug, Serialize)]
 pub(crate) struct Report {
-    valid: bool,
-    errors: Vec<String>,
-    warnings: Vec<String>,
+    pub(crate) valid: bool,
+    pub(crate) errors: Vec<String>,
+    pub(crate) warnings: Vec<String>,
 }
 pub(crate) fn validate(plan: &ArrangementPlan) -> Report {
     let mut errors = Vec::new();

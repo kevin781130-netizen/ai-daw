@@ -33,3 +33,8 @@ set_tempo/set_time_signature（仅用户允许时）→ set_project_harmony/set_
 - 可选 music.build：独立单用户暂存实例，固定上游 commit 见 source-lock。管理员自行配置 `AIDAW_MUSIC_BUILD_SCRATCH_PORT` 并启动服务；只接 127.0.0.1，默认关闭，不自动安装。明确告知用户会清空此**独立暂存**乐谱，获得当前确认后才传 `external:true,confirm_scratch:true`。禁止指向含作品的实例。跨进程不能保证独占，禁止其它客户端同时使用。
 - 外部检查从实际 MIDI 记谱音符转换，使用固定 1/16 网格及受支持时值，重叠音拆独立 voice；拒绝不精确转换、变拍、未映射或鼓轨（此版本整个外部检查标为 not_verified）。不验证 CC/音高表达、实际音符偏移或渲染音色。规则报告为文本，严格识别；findings 含建议/警告，不等于硬错误。not_verified 不可当 PASS。
 - 乐理工具：score.set_metadata / voice.create / rules.check / rules.check_range；score.clear 仅用于已确认暂存服务，开始及结束清理。连接失败/超时/清理失败时报告未验证，必要时重启专用实例。不要把这些检查描述为完整对位或音乐性保证。
+
+## /arrange 管理模式（内置 Chat）
+在聊天输入开头显式使用 `/arrange 需求`。普通聊天继续原流程，不自动强制规划。
+本模式原生直接工具白名单；有效 plan 前不执行写入；首个编辑/复查后锁定 plan；复查必须提交相同 JSON 计划与实际轨道 ID。初次复查及最多三次修改后复查；96 次模型请求、256 次工具调用上限。无编辑不得反复复查，成功后不再写入。模型文字不决定通过状态，程序追加验收摘要。独立 scratch music.build 在本模式禁用，需另行确认后使用普通工具。外部 MCP / CLI 与 UI 编辑不受此轮 gate 限制。它不是全局事务、权限隔离、完整和声验收或自动回滚。
+先读 `aidaw_help("arrangement-practice")` 获取适用的专业编曲提示。

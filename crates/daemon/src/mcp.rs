@@ -849,6 +849,10 @@ pub(crate) const SKILL_DOCS: &[(&str, &str)] = &[
         include_str!("../../../skills/aidaw/references/arrangement-intelligence.md"),
     ),
     (
+        "arrangement-practice",
+        include_str!("../../../skills/aidaw/references/arrangement-practice.md"),
+    ),
+    (
         "project",
         include_str!("../../../skills/aidaw/references/project.md"),
     ),
@@ -8220,6 +8224,17 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
         if let Some(result) = crate::extensions::try_call(app, name, &encoded) {
             return result;
         }
+        dispatch_builtin(app, actor, name, args)
+    }
+
+    /// Native-only dispatcher for the explicitly managed arrangement turn.
+    /// Do not let an extension shadow a validation or edit tool.
+    pub(crate) fn dispatch_builtin(
+        app: &AppHandle,
+        actor: &Actor,
+        name: &str,
+        args: serde_json::Value,
+    ) -> Result<String, String> {
         match name {
             "get_project" => get_project(app),
             "get_project_overview" => get_project_overview(app),

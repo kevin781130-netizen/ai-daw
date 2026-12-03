@@ -9,6 +9,7 @@
 mod config;
 mod openai;
 mod store;
+mod arrangement_gate;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -519,6 +520,7 @@ async fn run_turn(
     text: String,
 ) {
     let actor = chat_actor();
+    let mut gate = arrangement_gate::Gate::from_user(&text);
 
     // 1. 用户节点。
     let user_node = Node {
@@ -548,17 +550,25 @@ async fn run_turn(
     );
     let _ = rt.sessions.save(&session);
 
-    let tools = {
+    let mut tools = {
         let state = app.state::<Arc<crate::state::AppState>>();
         tool_defs_json(&state)
     };
+    if gate.enabled() {
+        tools.retain(|t| t.pointer("/function/name").and_then(serde_json::Value::as_str)
+            .map_or(false, arrangement_gate::Gate::allowed));
+    }
 
     // 2. 循环。
     loop {
-        if token.is_cancelled() {
+        if token.is_cancelled() || !gate.next_model_step() {
             break;
         }
-        let messages = build_messages(&session);
+        let mut messages = build_messages(&session);
+        if gate.enabled() {
+            let original = messages[0]["content"].as_str().unwrap_or("").to_owned();
+            messages[0]["content"] = serde_json::json!(format!("{original}\n\n{}", gate.instructions()));
+        }
         let asst_id = new_id();
         let mut content = String::new();
         let mut reasoning = String::new();
@@ -702,9 +712,17 @@ async fn run_turn(
             );
             // 工具跑在阻塞线程池里（渲染 / 分析可能几十秒且无法打断）。这里**不等**它跑完：
             // 用户一按停止就立刻收尾，交给 blocker 自己在后台跑完、结果丢弃。
-            let (ok, output) = tokio::select! {
-                _ = token.cancelled() => break,
-                out = dispatch_tool(&app, &actor, &call, args) => out,
+            let (ok, output) = match gate.before(&call.name, &args) {
+                Err(reason) => (false, reason),
+                Ok(()) => {
+                    let guarded = gate.enabled();
+                    let (ok, output) = tokio::select! {
+                        _ = token.cancelled() => break,
+                        out = dispatch_tool(&app, &actor, &call, args.clone(), guarded) => out,
+                    };
+                    gate.after(&call.name, &args, ok, &output);
+                    (ok, output)
+                }
             };
             let _ = app.emit(
                 EVENT_AGENT,
@@ -738,6 +756,24 @@ async fn run_turn(
 
     // 4. 收尾。
     let stopped = token.is_cancelled();
+    if gate.enabled() {
+        // Machine-generated result, independent of the provider's final prose.
+        let node = Node {
+            id: new_id(),
+            parent: session.head.clone(),
+            role: "assistant".into(),
+            content: gate.summary(stopped),
+            reasoning: None,
+            tool_calls: Vec::new(),
+            tool_call_id: None,
+            name: None,
+            created_at: now_millis(),
+            error: None,
+        };
+        session.nodes.push(node.clone());
+        session.head = Some(node.id.clone());
+        let _ = app.emit(EVENT_AGENT, AgentEvent::NodeAdded { node });
+    }
     session.updated_at = now_millis();
     let _ = rt.sessions.save(&session);
     let head = session.head.clone().unwrap_or_default();
@@ -770,12 +806,17 @@ async fn dispatch_tool(
     actor: &Actor,
     call: &ToolCall,
     args: serde_json::Value,
+    guarded: bool,
 ) -> (bool, String) {
     let app = app.clone();
     let actor = actor.clone();
     let name = call.name.clone();
     let result = crate::tauri_api::async_runtime::spawn_blocking(move || {
-        crate::mcp::tools::dispatch(&app, &actor, &name, args)
+        if guarded {
+            crate::mcp::tools::dispatch_builtin(&app, &actor, &name, args)
+        } else {
+            crate::mcp::tools::dispatch(&app, &actor, &name, args)
+        }
     })
     .await;
     match result {

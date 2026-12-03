@@ -115,6 +115,7 @@ App 的 bundle id 是 **`com.aidaw.app`**，它的配置目录由这个 id 推�
    用 `list_plugins` / `describe_plugin` / `export_wav` 走一遍真实链路。
 
 ## 自主 MIDI 编曲（明确要求时优先）
+内置 Chat 可用 `/arrange 需求` 启动显式管理模式，普通问答不受影响；按需读取 `arrangement-practice`（华语流行、弦乐配器、节奏及动机）。
 用户要求文字模型亲自编曲、可编辑多轨 MIDI、基于既有旋律配器，或禁止整曲音频生成时，先调用
 `aidaw_help("arrangement-intelligence")`，按该域设计与验证；不要因为 compose.available=true
 改走整曲音频生成/分离。不要求完整编曲的单次操作仍走原有短路径。

@@ -10,6 +10,10 @@
 //!
 //! 只读工具（`get_project` / `get_transport` / `list_plugins`）不需要这条管线，直接读共享状态。
 
+#[path = "arrangement_intelligence.rs"]
+mod arrangement_intelligence;
+use arrangement_intelligence::ArrangementPlan;
+
 use std::collections::{HashMap, HashSet};
 use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpListener};
@@ -837,6 +841,10 @@ pub(crate) struct HelpArgs {
 /// + `skills/aidaw/references/*.md`（能力域，按需加载）。
 pub(crate) const SKILL_DOCS: &[(&str, &str)] = &[
     ("", include_str!("../../../skills/aidaw/SKILL.md")),
+    (
+        "arrangement-intelligence",
+        include_str!("../../../skills/aidaw/references/arrangement-intelligence.md"),
+    ),
     (
         "project",
         include_str!("../../../skills/aidaw/references/project.md"),
@@ -6245,6 +6253,10 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
 
     // ---- 技能文档 ----
 
+    pub(crate) fn validate_arrangement_plan(args: ArrangementPlan) -> Result<String, String> {
+        json_s(&arrangement_intelligence::validate(&args))
+    }
+
     pub(crate) fn aidaw_help(args: HelpArgs) -> Result<String, String> {
         let topic = args.topic.unwrap_or_default().trim().to_ascii_lowercase();
         match SKILL_DOCS.iter().find(|(key, _)| *key == topic) {
@@ -8080,6 +8092,7 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
             tool_def!("duplicate_clip", "复制片段：缺省贴在原片段之后，可换轨道。返回新片段摘要。", DuplicateClipArgs),
             tool_def!("merge_clips", "把同一轨道上的多个 **MIDI** 片段合并成一个（保留第一个的 id，跨度取并集）。音频片段不支持合并。", MergeClipsArgs),
             // ---- 编曲分析（只读） ----
+            tool_def!("validate_arrangement_plan", "只读：验证自主MIDI编曲计划的结构、段落连续性、和弦小节数、轨道范围与标识；不写工程，不等同于音乐性验收。", ArrangementPlan),
             tool_def!("get_track_note_stats", "只读：轨道的音域（最低/最高/平均音高）、每小节密度、平均力度、同音重叠数、小二度/小九度冲突数、片段外音符数。", TrackStatsArgs),
             tool_def!("analyze_track_overlap", "只读：多条轨道之间的同时发声时长、同音重叠、小二度/小九度冲突、音区差与分工冲突建议。", OverlapArgs),
             tool_def!("analyze_harmony", "只读：按小节和弦表检查和声——和弦外音、装饰音、调内音、不推荐的延伸音、未解决导音、悬挂音、跨轨重叠。`key`+`scale` 提供调式上下文（调内非和弦音记成 scale_tone）；`ornaments` 用 `{track,clip,id}` 显式标记装饰音；`time_tolerance` 容忍 humanize/swing 的小节线漂移（缺省 1/16 拍）。和弦表缺省用工程里存的那份。", HarmonyArgs),
@@ -8276,6 +8289,7 @@ pitch_range 是建议写作音域（MIDI 音高）；mono=true 是单音乐器�
             "get_track_note_stats" => track_note_stats(app, parse_args(args)?),
             "analyze_track_overlap" => analyze_track_overlap(app, parse_args(args)?),
             "analyze_harmony" => analyze_harmony(app, parse_args(args)?),
+            "validate_arrangement_plan" => validate_arrangement_plan(parse_args(args)?),
             "set_project_harmony" => set_project_harmony(app, actor, parse_args(args)?),
             "set_project_sections" => set_project_sections(app, actor, parse_args(args)?),
             "import_cue_sheet" => import_cue_sheet(app, actor, parse_args(args)?),
@@ -9358,6 +9372,14 @@ impl DawMcpServer {
         Parameters(args): Parameters<SetAutomationArgs>,
     ) -> Result<String, ErrorData> {
         tools::set_automation(&self.app, &self.actor(), args).map_err(fail)
+    }
+
+    #[tool(description = "只读：验证自主MIDI编曲计划的结构；不写工程，不验证最终音乐性。")]
+    fn validate_arrangement_plan(
+        &self,
+        Parameters(args): Parameters<ArrangementPlan>,
+    ) -> Result<String, ErrorData> {
+        tools::validate_arrangement_plan(args).map_err(fail)
     }
 
     #[tool(description = "取回某个能力域的用法文档（渐进式披露）：留空给索引，按域取细则。")]

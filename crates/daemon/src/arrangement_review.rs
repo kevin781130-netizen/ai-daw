@@ -42,7 +42,7 @@ pub(crate) struct Review {
 struct Event { start: f64, duration: f64, pitch: u8 }
 #[derive(Clone, Debug)]
 struct Voice { name: String, instrument: String, notes: String }
-const SCRATCH: Mutex<()> = Mutex::new(());
+static SCRATCH: Mutex<()> = Mutex::new(());
 const MAX_BODY: usize = 262_144;
 const MAX_VOICES: usize = 16;
 const MAX_EVENTS: usize = 16_000;
@@ -52,7 +52,7 @@ pub(crate) fn review(project: &Project, args: ReviewArgs) -> Review {
     let structural = arrangement_intelligence::validate(&args.plan);
     let mut r = Review {
         native_status: "not_verified", errors: structural.errors, warnings: structural.warnings,
-        notes_checked: 0, external_status: "not_requested", external_reports: vec![],
+        notes_checked: 0, external_status: if args.external { "not_verified" } else { "not_requested" }, external_reports: vec![],
         external_detail: String::new(),
         scope: "Frozen snapshot; selected MIDI notation positions only. Not audio, CC, expression, harmony correctness or subjective quality.",
     };
@@ -330,6 +330,43 @@ async fn external_review(port:u16,bpm:u32,meter:String,voices:Vec<Voice>)->Resul
 #[cfg(test)]
 mod tests{
     use super::*;
+    fn fixture() -> (Project, ReviewArgs) {
+        use ai_daw_engine::model::{Track, TrackId, Clip, ClipId, Note, MixerChannel};
+        let mut p=Project::new("review");
+        p.transport.tempo=72.0;
+        let note:Note=serde_json::from_value(json!({"id":1,"pitch":60,"start":0.0,"duration":1.0,"velocity":80})).unwrap();
+        p.tracks.push(Track{id:TrackId(1),name:"piano".into(),instrument:None,effects:vec![],
+            clips:vec![Clip{id:ClipId(2),start:0.0,length:4.0,notes:vec![note],audio:None}],
+            mixer:MixerChannel::default(),sends:vec![],output:None,automation:vec![],meta:None});
+        let a=serde_json::from_value(json!({"plan":{"version":1,"intent":"test","key":"C major","bpm":72,
+            "meter_num":4,"meter_den":4,"motif":"C","sections":[{"id":"a","start_bar":1,"bars":1,"energy":5,"development":"state","chords":["C"]}],
+            "tracks":[{"id":"p","instrument":"piano","role":"harmony","low":48,"high":72,"active_sections":["a"]}]},
+            "bindings":[{"plan_track":"p","track":1}]})).unwrap();
+        (p,a)
+    }
+    #[test] fn native_checks_actual_snapshot_without_mutation(){
+        let (p,a)=fixture();
+        let before=serde_json::to_value(&p).unwrap();
+        let report=review(&p,a);
+        assert_eq!(report.native_status,"pass");
+        assert_eq!(report.notes_checked,1);
+        assert_eq!(report.external_status,"not_requested");
+        assert_eq!(serde_json::to_value(&p).unwrap(),before);
+    }
+    #[test] fn native_rejects_actual_out_of_range_note(){
+        let (mut p,a)=fixture();
+        p.tracks[0].clips[0].notes[0].pitch=84;
+        let report=review(&p,a);
+        assert_eq!(report.native_status,"findings");
+        assert!(report.errors.iter().any(|e|e.contains("outside")));
+    }
+    #[test] fn external_requires_explicit_confirmation(){
+        let (p,mut a)=fixture();
+        a.external=true;
+        let report=review(&p,a);
+        assert_eq!(report.external_status,"not_verified");
+        assert!(report.external_detail.contains("confirmation"));
+    }
     #[test] fn overlapping_notes_preserve_timing(){
         let v=encode_voices(vec![Event{start:0.0,duration:2.0,pitch:60},Event{start:1.0,duration:1.0,pitch:64}],4.0,1,"Piano").unwrap();
         assert_eq!(v.len(),2);
